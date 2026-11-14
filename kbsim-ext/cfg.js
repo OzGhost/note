@@ -5,14 +5,14 @@ function save(e) {
     for (var i = 0; i < tags.length; i++)
         vals[i] = tags[i].value;
     console.log(vals);
-    browser.storage.local.set({ cmds: vals })
+    chrome.storage.local.set({ cmds: vals })
         .then(function(){
             document.querySelector("button").innerText = "Saved!";
         });
 }
 function load() {
     console.log("init cfg");
-    browser.storage.local.get("cmds").then(function(payload){
+    chrome.storage.local.get("cmds").then(function(payload){
         if (!payload || !payload.cmds)
             return;
         var tags = document.getElementsByTagName("textarea");

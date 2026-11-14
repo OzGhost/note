@@ -26,7 +26,7 @@ function runControl(payload, num) {
         return console.warn("__[xx] busy");
     if (payload == "ibks") {
         ctx.num = +num;
-        return browser.storage.local.get("cmds").then(runControl);
+        return chrome.storage.local.get("cmds").then(runControl);
     }
     var cmds = payload.cmds || [];
     cmds = cmds[ctx.num - 1];
