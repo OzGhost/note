@@ -23,7 +23,7 @@ var keys = {
 
 function runControl(payload, num) {
     if (ctx.cmds)
-        return console.warn("__[xx] busy");
+        return console.log("[w] busy");
     if (payload == "ibks") {
         ctx.num = +num;
         return chrome.storage.local.get("cmds").then(runControl);
@@ -32,7 +32,7 @@ function runControl(payload, num) {
     cmds = cmds[ctx.num - 1];
     verbose && console.log(" __ execute: ", ctx.num);
     if (!cmds) {
-        console.warn(" .. load default commands!");
+        console.log("[w] .. load default commands!");
         cmds = "uudd" ;
     }
     ctx = { cmds: cmds, idx: 0, round: readReps(cmds) };
@@ -298,7 +298,7 @@ function positionEventTool() {
     var ionce = function() {
         return new Promise(function(sol, jec){
             ctx = {mode: "once", sol: sol, jec: jec};
-            ctx.ti = setTimeout(function(){ jec("once timeouted!"); ctx = 0; }, 3000);
+            ctx.ti = setTimeout(function(){ jec("once timeouted!"); ctx = 0; }, 9000);
         });
     }
     var idc = function(){
@@ -333,20 +333,30 @@ function proll() {
         var itl = invEventTool();
         var htl = hpEventTool();
         var atl = slotEventTool();
+        var qtl = queueEventTool();
         ctx.teardown = function(err){
-            if (err) console.warn("__[xx] crashed, ", err);
+            if (err) console.log("[w] crashed, ", err);
             else verbose && console.log("__ teardown!");
-            ptl.ignore(); ctl.dc(); itl.dc(); htl.dc(); atl.dc();
+            ptl.ignore(); ctl.dc(); itl.dc(); htl.dc(); atl.dc(); qtl.dc();
             ctx = {};
         }
-        ptl.listen(); ctl.open(); itl.open(); htl.open();
+        ptl.listen(); ctl.open(); itl.open(); htl.open(); qtl.open();
         ctx.ptool = ptl;
         ctx.ctool = ctl;
         ctx.itool = itl;
         ctx.htool = htl;
         ctx.atool = atl;
+        ctx.qtool = qtl;
+        if (edoc) {
+            edoc.innerHTML = "";
+            var t;
+            t = document.createElement("button"); edoc.appendChild(t);
+            t = document.createElement("button"); edoc.appendChild(t);
+        }
     }
     var cmds = ctx.cmds;
+    if (!cmds)
+        return;
     var len = cmds.length;
     var idx = ctx.idx;
     (idx <= 1) && verbose && console.log("__ start round", ctx.round);
@@ -377,7 +387,7 @@ function iroll() {
         ctx.itail = function(err){
             ptl.ignore(); itl.dc();
             if (err)
-                console.warn("__[xx] crashed, ", err);
+                console.log("[w] crashed, ", err);
             else
                 verbose && console.log("__ itailed");
             ctx = {};
@@ -657,30 +667,30 @@ function combatClock(cmd, i) {
 function qLoad(cmd, idx) {
     var c = cmd.charAt(idx+1);
     if (c < '0' || c > '9')
-        return console.warn("_ qLoad | inst need set index!");
+        return console.log("[w] qLoad | missing set index!");
     if (!edoc)
-        return console.warn("_ qLoad | e-doc not ready!");
+        return console.log("[w] qLoad | e-doc not ready!");
     var ftr = edoc.childNodes[0];
-    if (!ftr) {
-        ftr = document.createElement("button");
-        edoc.appendChild(ftr);
+    if (!ftr)
+        return console.log("[w] qLoad | anchor not available!");
+    if (!ftr.getAttribute("onclick")) {
+        var store = [
+            [["of water", 7],["large", 28]],
+            [["nite clay", 18],["coal", 18]],
+            [["large fi", 18]],
+        ];
+        var ins = store[1*c];
+        if (!ins)
+            return console.log("[w] qLoad | set index >"+c+"< not available!");
+        verbose && console.log("__ trigger keybinds " + JSON.stringify(ins));
+        var acts = "var kfn=Keybindings.execute_commands;";
+        for (var i = 0; i < ins.length; i++) {
+            acts += "kfn(54,'" +ins[i][0]+ "',!0);";
+            acts += "kfn(64,'" +ins[i][1]+ "',!0);";
+            acts += "kfn(54,'',!0);";
+        }
+        ftr.setAttribute("onclick", acts);
     }
-    var store = [
-        [["large fi", 18]],
-        [["nite clay", 18],["coal", 18]]
-    ];
-    var ins = store[1*c];
-    if (!ins)
-        return console.warn("_ qLoad | set index >"+c+"< not found!");
-    verbose && console.log("__ trigger keybinds " + JSON.stringify(ins));
-    var acts = "var kfn=Keybindings.execute_commands;";
-    acts += "kfn(47,undefined,!0);";
-    for (var i = 0; i < ins.length; i++) {
-        acts += "kfn(54,'" +ins[i][0]+ "',!0);";
-        acts += "kfn(64,'" +ins[i][1]+ "',!0);";
-        acts += "kfn(54,'',!0);";
-    }
-    ftr.setAttribute("onclick", acts);
     var pro = new Promise(function(sol, jec){
         setTimeout(function(){ ftr.click(); setTimeout(sol, 500); }, 0);
     });
@@ -950,17 +960,62 @@ function step(cmd, idx) {
 
 function invClick(cmd, idx) {
     if (!edoc)
-        return console.warn("_ invClick | e-doc not ready!");
-    var ftr = edoc.childNodes[0];
-    if (!ftr) {
-        ftr = document.createElement("button"); edoc.appendChild(ftr);
+        return console.log("[w] invClick | e-doc not ready!");
+    var ftr = edoc.childNodes[1];
+    if (!ftr)
+        return console.log("[w] invClick | anchor not available!");
+    if (!ftr.getAttribute("onclick")) {
+        verbose && console.log("__ click inv item");
+        ftr.setAttribute("onclick", "left_click_cancel=!1; InvMenu.use(3); left_click_cancel=!0;");
     }
-    verbose && console.log("__ click inv item");
-    ftr.setAttribute("onclick", "left_click_cancel=!1; InvMenu.use(3); left_click_cancel=!0;");
     var pro = new Promise(function(sol, jec){
         setTimeout(function(){ ftr.click(); setTimeout(sol, 500); }, 0);
     });
     return { act: pro, idx: idx+1 };
+}
+
+function queueEventTool() {
+    var ctx = 0;
+    var el = document.getElementById("mods_farming_total");
+    var cfg = { attributes: false, childList: true, subtree: false };
+    var obs = new MutationObserver(function (ms, _) {
+        for (var m of ms) {
+            var txt = ms[i].addedNodes[0].data;
+            var count = +txt;
+            verbose && console.log("__ queue count", count);
+            if (!ctx)
+                return;
+            clearTimeout(ctx.fid);
+            ctx.fid = setTimeout(function(){
+                var jec = ctx.jec;
+                ctx = 0;
+                jec("queue frozen!");
+                }, 6000);
+            if (count != 0)
+                return;
+            var sol = ctx.sol;
+            ctx = 0;
+            setTimeout(sol, 250);
+            break;
+        }
+    });
+    var iOnEmpty = function() {
+        return new Promise(function(sol, jec){
+            ctx = {};
+            ctx.fid = setTimeout(function(){ ctx = 0; jec("queue frozen!"); }, 6000);
+            ctx.jec = jec;
+            ctx.sol = sol;
+        });
+    }
+    return {
+        open: function() { obs.observe(el, cfg) },
+        dc: function() { obs.disconnect(); },
+        onEmpty: iOnEmpty
+    };
+}
+
+function onEmptyQ(cmd, idx) {
+    return { act: ctx.qtool.onEmpty(), idx: idx+1 };
 }
 
 function onKeyFn(e) {
