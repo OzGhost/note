@@ -426,6 +426,7 @@ function detectAct(cmd, idx) {
         case '<': return invWatch(cmd, idx, -1);
         case '@': return slotWatch(cmd, idx);
         case '^': return invClick(cmd, idx);
+        case 'q': return onEmptyQ(cmd, idx);
     }
     return;
 }
@@ -980,19 +981,22 @@ function queueEventTool() {
     var cfg = { attributes: false, childList: true, subtree: false };
     var obs = new MutationObserver(function (ms, _) {
         for (var m of ms) {
-            var txt = ms[i].addedNodes[0].data;
+            var txt = m.addedNodes[0].data;
             var count = +txt;
             verbose && console.log("__ queue count", count);
             if (!ctx)
                 return;
             clearTimeout(ctx.fid);
-            ctx.fid = setTimeout(function(){
-                var jec = ctx.jec;
-                ctx = 0;
-                jec("queue frozen!");
-                }, 6000);
-            if (count != 0)
+            if (count != 0) {
+                ctx.fid = setTimeout(function(){
+                    if (!ctx)
+                        return;
+                    var jec = ctx.jec;
+                    ctx = 0;
+                    jec("queue frozen!");
+                    }, 6000);
                 return;
+            }
             var sol = ctx.sol;
             ctx = 0;
             setTimeout(sol, 250);
@@ -1007,9 +1011,16 @@ function queueEventTool() {
             ctx.sol = sol;
         });
     }
+    var idc = function(){
+        obs.disconnect();
+        if (!ctx)
+            return;
+        clearTimeout(ctx.fid);
+        ctx = 0;
+    }
     return {
         open: function() { obs.observe(el, cfg) },
-        dc: function() { obs.disconnect(); },
+        dc: idc,
         onEmpty: iOnEmpty
     };
 }
