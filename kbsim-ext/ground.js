@@ -310,8 +310,12 @@ function positionEventTool() {
         if (ctx.jec) ctx.jec(":- position tool go off!");
         ctx = 0;
     }
+    var iListen = function() {
+        obs.observe(el, cfg);
+        cAddr = toAddr(el.innerText);
+    }
     return {
-        listen: function() { obs.observe(el, cfg) },
+        listen: iListen,
         ignore: idc,
         track: itrack,
         now: function() { return cAddr; },
@@ -994,21 +998,19 @@ function queueEventTool() {
                     var jec = ctx.jec;
                     ctx = 0;
                     jec("queue frozen!");
-                    }, 6000);
+                    }, 12000);
                 return;
             }
             var sol = ctx.sol;
             ctx = 0;
-            setTimeout(sol, 250);
+            setTimeout(sol, 500);
             break;
         }
     });
     var iOnEmpty = function() {
         return new Promise(function(sol, jec){
-            ctx = {};
-            ctx.fid = setTimeout(function(){ ctx = 0; jec("queue frozen!"); }, 6000);
-            ctx.jec = jec;
-            ctx.sol = sol;
+            ctx = {sol: sol, jec: jec};
+            ctx.fid = setTimeout(function(){ ctx = 0; jec("queue frozen!"); }, 12000);
         });
     }
     var idc = function(){
@@ -1026,7 +1028,12 @@ function queueEventTool() {
 }
 
 function onEmptyQ(cmd, idx) {
-    return { act: ctx.qtool.onEmpty(), idx: idx+1 };
+    var p = ctx.qtool.onEmpty()
+        .catch(function(msg){
+            verbose && console.log("__ tolerated, "+msg);
+            return;
+            });
+    return { act: p, idx: idx+1 };
 }
 
 function onKeyFn(e) {
