@@ -33,19 +33,16 @@ function runControl(payload, num) {
     verbose && console.log(" __ execute: ", ctx.num);
     if (!cmds) {
         console.log("[w] .. load default commands!");
-        cmds = "uudd" ;
+        cmds = "?00" ;
     }
-    ctx = { cmds: cmds, idx: 0, round: readReps(cmds) };
+    var reps = readDDigit(cmds, 0);
+    if (reps <= 0) reps = 1;
+    ctx = { cmds: cmds, idx: 0, round: reps };
     verbose && console.log("1 sec ...");
-    var tmark = cmds.charAt(0);
-    return tmark == '?'
-        ? proll()
-        : tmark == '%'
-            ? iroll()
-            : cid = setTimeout(roll, 500);
+    return proll();
 }
 
-function readReps(cmds) {
+function _readReps(cmds) {
     var buf = "";
     for (var i = 0; i < cmds.length; i++) {
         var c = cmds.charAt(i);
@@ -236,92 +233,105 @@ function shiftPress(e) {
 function positionEventTool() {
     var cAddr = [];
     var ctx = 0;
-
+    var freezd = 3000;
     var el = document.getElementById("location_toolbar_coords");
     var cfg = { attributes: false, childList: true, subtree: false };
     var obs = new MutationObserver(function (ms, _) {
         for (var m of ms) {
-            var n = m.addedNodes[0] || {};
-            cAddr = toAddr(n.data);
+            cAddr = toAddr(m.addedNodes[0].data);
             break;
-        }
+            }
         if (!ctx) return;
-        clearTimeout(ctx.ti);
+        clearTimeout(ctx.oTi);
+        clearTimeout(ctx.fTi);
         if (ctx.mode == "once") {
             verbose && console.log("__ once");
-            ctx.sol();
+            setTimeout(ctx.sol, 200);
             return ctx = 0;
-        }
-        verbose && console.log("__ moved", cAddr);
-        clearTimeout(ctx.idleTi);
+            }
+        verbose && console.log("__ moved to " + JSON.stringify(cAddr));
         var t = ctx.t;
         var g = ctx.g;
         var jec = ctx.jec;
         var fn;
         if (cAddr[t] != ctx.to[t])
             fn = function(){ jec("Off track!") };
-        else if (Math.abs(cAddr[g] - ctx.to[g]) <= 2)
+        else if (Math.abs(cAddr[g] - ctx.to[g]) <= 3)
             fn = ctx.sol;
         if (fn) {
             var d = release(ctx.key)();
             ctx = 0;
             return setTimeout(fn, d);
-        }
-        ctx.ti = setTimeout(function(){
+            }
+        ctx.fTi = setTimeout(function(){
+            if (!ctx) return;
+            if (ctx.rAttempt-- < 0) return setTimeout(unfreeze, freezd);
             verbose && console.log("____ retrigger!");
             var d = release(ctx.key)();
-            setTimeout(press(ctx.key), d);
-        }, 500);
-        ctx.idleTi = setTimeout(unfreeze, 3000);
-    });
-    var itrack = function(here, there, key) {
-        var t, g;
-        if (here[0] == there[0]) {
-            t = 0; g = 1;
-        } else if (here[1] == there[1]) {
-            t = 1; g = 0;
-        } else return Promise.reject("untrackable line");
-        return new Promise(function(sol, jec){
-            verbose && console.log("__ init and track", here, there);
-            ctx = {mode: "track", key: key, to: there, t: t, g: g, sol: sol, jec: jec};
-            press(key)();
-            ctx.idleTi = setTimeout(unfreeze, 3000);
+            setTimeout(function(){
+                if (!ctx) return;
+                press(ctx.key)();
+                ctx.fTi = setTimeout(unfreeze, freezd);
+                }, d);
+            }, 200);
         });
-    }
     var unfreeze = function() {
         if (!ctx) return;
-        clearTimeout(ctx.ti);
         ctx.key && release(ctx.key)();
-        ctx.jec && ctx.jec("tracker is not response!");
+        ctx.jec("tracker is not response!");
         ctx = 0;
-    };
+        };
+    var itrack = function(here, there, key) {
+        var t, g;
+        var msg = "from="+JSON.stringify(here)+" to="+JSON.stringify(there);
+        if (here[0] == there[0]) {
+            t = 0; g = 1;
+            }
+        else if (here[1] == there[1]) {
+            t = 1; g = 0;
+            }
+        else return Promise.reject("untrackable addr, "+msg);
+        return new Promise(function(sol, jec){
+            verbose && console.log("__ tracking, "+msg);
+            ctx = {
+                mode: "track",
+                sol: sol,
+                jec: jec,
+                key: key,
+                to: there,
+                t: t,
+                g: g,
+                rAttempt: 3,
+                fTi: setTimeout(unfreeze, freezd)
+                };
+            press(key)();
+            });
+        }
     var ionce = function() {
         return new Promise(function(sol, jec){
             ctx = {mode: "once", sol: sol, jec: jec};
-            ctx.ti = setTimeout(function(){ jec("once timeouted!"); ctx = 0; }, 9000);
-        });
-    }
+            ctx.oTi = setTimeout(function(){ ctx = 0; jec("once timeouted!"); }, freezd);
+            });
+        }
     var idc = function(){
         obs.disconnect();
         if (!ctx) return;
-        clearTimeout(ctx.ti);
-        clearTimeout(ctx.idleTi);
         if (ctx.mode == "track") release(ctx.key)();
-        if (ctx.jec) ctx.jec(":- position tool go off!");
+        ctx.jec(":- position tool go off!");
         ctx = 0;
-    }
+        }
     var iListen = function() {
         obs.observe(el, cfg);
         cAddr = toAddr(el.innerText);
-    }
+        }
     return {
-        listen: iListen,
-        ignore: idc,
+        open: iListen,
+        dc: idc,
         track: itrack,
         now: function() { return cAddr; },
-        once: ionce,
-    };
-}
+        once: ionce
+        };
+    }
 
 function toAddr(txt) {
     var stx = txt.trim();
@@ -331,6 +341,7 @@ function toAddr(txt) {
 
 function proll() {
     if (!ctx.pinit) {
+        verbose && console.log("__ init the roll ..");
         ctx.pinit = 1;
         var ptl = positionEventTool();
         var ctl = combatEventTool();
@@ -341,10 +352,10 @@ function proll() {
         ctx.teardown = function(err){
             if (err) console.log("[w] crashed, ", err);
             else verbose && console.log("__ teardown!");
-            ptl.ignore(); ctl.dc(); itl.dc(); htl.dc(); atl.dc(); qtl.dc();
+            ptl.dc(); ctl.dc(); itl.dc(); htl.dc(); atl.dc(); qtl.dc();
             ctx = {};
-        }
-        ptl.listen(); ctl.open(); itl.open(); htl.open(); qtl.open();
+            }
+        ptl.open(); ctl.open(); itl.open(); htl.open(); qtl.open();
         ctx.ptool = ptl;
         ctx.ctool = ctl;
         ctx.itool = itl;
@@ -356,31 +367,27 @@ function proll() {
             var t;
             t = document.createElement("button"); edoc.appendChild(t);
             t = document.createElement("button"); edoc.appendChild(t);
+            }
         }
-    }
     var cmds = ctx.cmds;
-    if (!cmds)
-        return;
+    if (!cmds) return;
     var len = cmds.length;
     var idx = ctx.idx;
-    (idx <= 1) && verbose && console.log("__ start round", ctx.round);
-    if (idx >= len)
-        return (0 == (ctx.round -= 1))
-            ? ctx.teardown()
-            : (ctx.idx = 1) && proll();
+    (idx <= 1) && verbose && console.log("__ roll a="+ctx.round);
     var next;
     while (idx < len) {
         next = detectAct(cmds, idx);
         if (next) break;
         idx++;
-    }
-    if (!next)
-        return (ctx.idx = len+1) && proll();
+        }
+    if (!next) return (0 == (ctx.round -= 1))
+        ? ctx.teardown()
+        : (ctx.idx = 1) && proll();
     ctx.idx = next.idx;
     return next.act.then(proll, ctx.teardown);
-}
+    }
 
-function iroll() {
+function _iroll() {
     var cmds = ctx.cmds;
     if (!cmds)
         return verbose && console.log("__ cmds 404!");
@@ -389,14 +396,14 @@ function iroll() {
         var ptl = positionEventTool();
         var itl = invEventTool();
         ctx.itail = function(err){
-            ptl.ignore(); itl.dc();
+            ptl.dc(); itl.dc();
             if (err)
                 console.log("[w] crashed, ", err);
             else
                 verbose && console.log("__ itailed");
             ctx = {};
         }
-        ptl.listen(); itl.open();
+        ptl.open(); itl.open();
         ctx.ptool = ptl;
         ctx.itool = itl;
     }
@@ -415,7 +422,7 @@ function iroll() {
 
 function detectAct(cmd, idx) {
     var c = cmd.charAt(idx);
-    switch (c) {
+    switch (c) { //fme: command list
         case '(': return pmove(cmd, idx);
         case 'u':
         case 'd':
@@ -431,11 +438,11 @@ function detectAct(cmd, idx) {
         case '@': return slotWatch(cmd, idx);
         case '^': return invClick(cmd, idx);
         case 'q': return onEmptyQ(cmd, idx);
+        }
+    return 0;
     }
-    return;
-}
 
-function wnext(cmd, idx) {
+function _wnext(cmd, idx) {
     var c = cmd.charAt(idx);
     switch (c) {
         case 'U':
@@ -468,7 +475,7 @@ function pmove(cmd, idx) {
     if (!minfo)
         return { act: Promise.reject("reject move from " + JSON.stringify(prev) + " to " + JSON.stringify(addr)) };
     var setPrevFn = function(){ ctx.prev = addr; };
-    if (minfo.gap <= 2)
+    if (minfo.gap <= 3)
         return { act: pclick(minfo.key, addr).then(setPrevFn), idx: tail };
     verbose && console.log("__ move gap", minfo.gap);
     var pro = ctx.ptool.track(prev, addr, minfo.key)
@@ -583,59 +590,58 @@ function mapSwitch(cmd, idx) {
 }
 
 function pwait(cmd, idx) {
-    var i = idx+1;
-    if (i >= cmd.lengthh) return;
-    var c = cmd.charAt(i);
-    if ('0' >= c && c > '9') return;
+    var c = readDDigit(cmd, idx);
+    if (c < 1) return;
     verbose && console.log("_ busy wait", c);
     var p = new Promise(function(sol,jec){ setTimeout(sol, 1000*c) });
-    return { act: p, idx: i+1 };
+    return { act: p, idx: idx+3 };
 }
 
 function combatEventTool() {
     var ctx = 0;
+    var freezd = 72000;
     var el = document.getElementById("enemy_healthbar");
     var cfg = { attributes: true, childList: false, subtree: false };
     var obs = new MutationObserver(function (ms, _) {
         if (!ctx) return;
+        clearTimeout(ctx.tTi);
+        clearTimeout(ctx.fTi);
         for (var m of ms) {
             if (m.target.className.split(' ').includes("hidden"))
-                ctx.ti = setTimeout(function(){
+                ctx.fTi = setTimeout(function(){
                     verbose && console.log("__ fight over");
-                    if (!ctx) return;
-                    clearTimeout(ctx.ii);
                     ctx.sol();
                     ctx = 0;
-                }, 750);
-            else {
-                clearTimeout(ctx.ti);
-                clearTimeout(ctx.l);
-            }
+                    }, 750);
+            else
+                ctx.fTi = setTimeout(function(){
+                    ctx.jec("combat timeout!"); ctx = 0;
+                    }, freezd);
             break;
-        }
-    });
+            }
+        });
     var iCwait = function(tolerate) {
         return new Promise(function(sol, jec){
-            var l = 0;
-            if (tolerate) l = setTimeout(sol, 1500);
-            var t = setTimeout(function(){ jec("combat timeout!"); }, 95000);
-            ctx = { ii: t, sol: sol, jec: jec, l: l };
-        });
-    }
+            var tTi = 0;
+            if (tolerate) tTi = setTimeout(function(){ ctx.sol(); ctx = 0; }, 1000);
+            var fTi = setTimeout(function(){ ctx = 0; jec("combat timeout!"); }, freezd);
+            ctx = { sol: sol, jec: jec, tTi: tTi, fTi: fTi };
+            });
+        }
     var idc = function() {
         obs.disconnect();
         if (!ctx) return;
-        clearTimeout(ctx.ii);
-        clearTimeout(ctx.ti);
-        if (ctx.jec) ctx.jec(":- combat tool go off!");
+        clearTimeout(ctx.tTi);
+        clearTimeout(ctx.fTi);
+        ctx.jec(":- combat tool go off!");
         ctx = 0;
-    }
+        }
     return {
         open: function() { obs.observe(el, cfg) },
         dc: idc,
         cwait: iCwait
-    };
-}
+        };
+    }
 
 function combatClock(cmd, i) {
     var idx = i;
@@ -705,6 +711,7 @@ function qLoad(cmd, idx) {
 function invEventTool() {
     var ctx = 0;
     var v = -1;
+    var freezd = 90000;
     var el = document.getElementById("inventory_counts");
     var cfg = { attributes: false, childList: true, subtree: false };
     var obs = new MutationObserver(function (ms, _) {
@@ -712,61 +719,44 @@ function invEventTool() {
         for (var m of ms) {
             newVal = 1*(m.addedNodes[0].data.split(' ')[0]);
             break;
-        }
+            }
         if (v == newVal) return;
         v = newVal;
         if (!ctx) return;
-        if (ctx.mode == "change") {
-            verbose && console.log("___ inv change");
-            var sol = ctx.sol;
-            setTimeout(sol, 200);
-            ctx = 0;
-            v = -1;
-            return;
-        }
         clearTimeout(ctx.tid);
         if (!met(ctx.d, ctx.v)) {
-            ctx.tid = setTimeout(function(){ ctx.jec("inv frozen"); }, 90000);
+            ctx.tid = setTimeout(function(){ ctx.jec("inv frozen"); }, freezd);
             return;
-        }
+            }
         verbose && console.log("___ inv conds hit", v, ctx.v, ctx.d);
-        var sol = ctx.sol;
-        setTimeout(sol, 200);
+        setTimeout(ctx.sol, 200);
         ctx = 0;
-        v = -1;
-    });
-    function met(delta, val) {
+        });
+    var met = function(delta, val) {
         return (delta > 0) ? (v > val) : (v < val);
-    }
+        }
     var iuntil = function(val, delta){
         if (v >= 0 && met(delta, val)) return Promise.resolve();
         verbose && console.log("__ load inv watch", val, delta);
         return new Promise(function(sol, jec){
             ctx = {sol: sol, jec: jec, v: val, d: delta};
-            ctx.tid = setTimeout(function(){ ctx.jec("inv frozen"); }, 30000);
-            setTimeout(function(){ jec("inv delta timeout"); }, 720000);
-        });
-    }
-    var ichange = function(){
-        return new Promise(function(sol, jec){
-            ctx = {mode:"change", sol: sol, jec: jec};
-            setTimeout(function(){ jec("inv change timeout"); }, 3000);
-        });
-    }
+            ctx.tid = setTimeout(function(){ jec("inv frozen"); }, freezd);
+            });
+        }
     var idc = function() {
         obs.disconnect();
         if (!ctx) return;
         clearTimeout(ctx.tid);
         ctx.jec(":- inv tool go off");
-    }
+        ctx = 0;
+        }
     return {
         open: function() { obs.observe(el, cfg) },
         dc: idc,
         until: iuntil,
-        now: function() { return v; },
-        change: ichange
-    };
-}
+        now: function() { return v; }
+        };
+    }
 
 function invWatch(cmd, idx, delta) {
     if (!ctx.itool) return;
@@ -782,10 +772,10 @@ function readDDigit(cmd, idx) {
     var i = idx + 2;
     if (i >= cmd.length) return -1;
     var c = cmd.charAt(i);
-    if ('0' > c && c > '9') return -1;
+    if (c < '0' || c > '9') return -1;
     var tail = 1 * c;
     c = cmd.charAt(i-1);
-    if ('0' > c && c > '9') return -1;
+    if (c < '0' || c > '9') return -1;
     return 10*c + tail;
 }
 
@@ -830,51 +820,50 @@ function hpEventTool() {
             var txt = m.addedNodes[0].data;
             var l = txt.indexOf('(') + 1;
             var h = txt.indexOf('/');
+            var ov = v;
             v = 1*(txt.substring(l, h));
-            verbose && console.log("__ change in hp", v);
+            (ov != v) && verbose && console.log("__ new hp="+v);
             break;
-        }
-    });
+            }
+        });
     return {
         open: function() { obs.observe(el, cfg) },
         dc: function() { obs.disconnect(); },
         now: function() { return v; }
-    };
-}
+        };
+    }
 
 function slotEventTool() {
     var obs, ctx, tid;
     var islot = function(idx) {
-        if (obs) {
-            verbose && console.log("____ ! slot event register repeated");
-        } else {
+        if (!obs) {
             verbose && console.log("__ watch slot #", idx);
             var el = document.getElementById("inv_" + idx);
             var cfg = { attributes: true, childList: false, subtree: false };
             obs = new MutationObserver(function (ms, _) {
                 clearTimeout(tid);
                 if (!ctx) return;
-                var sol = ctx.sol;
+                setTimeout(ctx.sol, 200);
                 ctx = 0;
-                setTimeout(sol, 200);
-            });
+                });
             obs.observe(el, cfg);
-        }
+            }
         return new Promise(function(sol, jec){
             ctx = {sol: sol, jec: jec};
             tid = setTimeout(function(){ jec("slot timeout!");}, 180000);
-        });
-    }
+            });
+        }
     var idc = function() {
         if (obs) obs.disconnect();
         clearTimeout(tid);
         if (ctx) ctx.jec(":- slot tool go off!");
-    }
+        ctx = 0;
+        }
     return {
         onSlot: islot,
         dc: idc
-    };
-}
+        };
+    }
 
 function slotWatch(cmd, idx) {
     if (!ctx.atool) return;
@@ -924,7 +913,7 @@ function recoor(cmd, idx) {
     }
 }
 
-function harvest(cmd, idx) {
+function _harvest(cmd, idx) {
     var c = cmd.charAt(idx);
     var k = 0;
     switch (c) {
@@ -938,7 +927,7 @@ function harvest(cmd, idx) {
         .then(function(){
             return new Promise(function(sol, jec){ setTimeout(sol, 3000); });
         },function(err){
-            verbose && console.log("__ __ harvest tolerated, " + err);
+            verbose && console.log("__ __ tolerated, " + err);
             return;
         });
     return { act: act, idx: idx+1 };
@@ -984,48 +973,43 @@ function queueEventTool() {
     var el = document.getElementById("mods_farming_total");
     var cfg = { attributes: false, childList: true, subtree: false };
     var obs = new MutationObserver(function (ms, _) {
+        if (!ctx) return;
         for (var m of ms) {
             var txt = m.addedNodes[0].data;
             var count = +txt;
             verbose && console.log("__ queue count", count);
-            if (!ctx)
-                return;
             clearTimeout(ctx.fid);
             if (count != 0) {
                 ctx.fid = setTimeout(function(){
-                    if (!ctx)
-                        return;
-                    var jec = ctx.jec;
+                    if (!ctx) return;
+                    ctx.jec("queue frozen!");
                     ctx = 0;
-                    jec("queue frozen!");
                     }, 12000);
                 return;
-            }
-            var sol = ctx.sol;
+                }
+            setTimeout(ctx.sol, 500);
             ctx = 0;
-            setTimeout(sol, 500);
             break;
-        }
-    });
+            }
+        });
     var iOnEmpty = function() {
         return new Promise(function(sol, jec){
             ctx = {sol: sol, jec: jec};
             ctx.fid = setTimeout(function(){ ctx = 0; jec("queue frozen!"); }, 12000);
-        });
-    }
+            });
+        }
     var idc = function(){
         obs.disconnect();
-        if (!ctx)
-            return;
+        if (!ctx) return;
         clearTimeout(ctx.fid);
         ctx = 0;
-    }
+        }
     return {
         open: function() { obs.observe(el, cfg) },
         dc: idc,
         onEmpty: iOnEmpty
-    };
-}
+        };
+    }
 
 function onEmptyQ(cmd, idx) {
     var p = ctx.qtool.onEmpty()
@@ -1078,3 +1062,9 @@ document.addEventListener("keydown", onKeyFn);
     }
 })();
 
+/**
+sol/jec declared before send off
+clear timeout on DC?
+reset ctx every jec(
+ctx check before send off
+*/
