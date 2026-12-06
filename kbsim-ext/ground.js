@@ -609,7 +609,7 @@ function combatEventTool() {
         return new Promise(function(sol, jec){
             var tTi = 0;
             if (tolerate) tTi = setTimeout(function(){ ctx.sol(); ctx = 0; }, 1000);
-            var fTi = setTimeout(function(){ ctx = 0; jec("combat timeout!"); }, freezd);
+            var fTi = setTimeout(function(){ ctx = 0; jec("combat unavailable!"); }, 3000);
             ctx = { sol: sol, jec: jec, tTi: tTi, fTi: fTi };
             });
         }
@@ -1030,6 +1030,3 @@ document.addEventListener("keydown", onKeyFn);
     }
 })();
 
-/**
-  add: combat initial timeout
-*/
