@@ -67,7 +67,7 @@ function _roll() {
     }
     var p = 0;
     for (var i = ctx.idx; i < ctx.cmds.length; i++) {
-        p = digest(ctx.cmds.charAt(i), i);
+        p = _digest(ctx.cmds.charAt(i), i);
         if (p)
             break;
     }
@@ -97,7 +97,7 @@ function _roll() {
     out.then(_roll);
 }
 
-function digest(d, i) {
+function _digest(d, i) {
     var synev, waitSig, kpSig, invC, cev;
     synev = waitSig = kpSig = invC = cev = 0;
     switch (d) {
@@ -169,7 +169,7 @@ function digest(d, i) {
             return { fn: press(kev), subFn: release(kev), i: i+2 };
     }
     if (invC)
-        return { fn: invClick(ctx.cmds.charAt(i+1)), i: i+2 };
+        return { fn: _invClick(ctx.cmds.charAt(i+1)), i: i+2 };
     if (cev)
         return { fn: shiftPress(cev), i: i+1 };
 }
@@ -201,12 +201,12 @@ function idle(t) {
     };
 }
 
-function invClick(c) {
+function _invClick(c) {
     return function() {
         verbose && console.log("__ trigger click on 4th inv item");
         relay.firstChild.click();
+        }
     }
-}
 
 var LSHIFT = {code:"ShiftLeft",key:"Shift",keyCode:16,which:16,bubbles:true,location:1,shiftKey:true};
 function shiftPress(e) {
@@ -338,8 +338,8 @@ function positionEventTool() {
 function toAddr(txt) {
     var stx = txt.trim();
     return stx.substr(1,stx.length-2).split(",")
-        .map(function(e){return 1*e.trim();});
-}
+        .map(function(e){ return 1*e.trim(); });
+    }
 
 function proll() {
     if (!ctx.pinit) {
@@ -424,7 +424,7 @@ function _iroll() {
 
 function detectAct(cmd, idx) {
     var c = cmd.charAt(idx);
-    switch (c) { //fme: command list
+    switch (c) {
         case '(': return pmove(cmd, idx);
         case 'u':
         case 'd':
@@ -474,8 +474,10 @@ function pmove(cmd, idx) {
     addr[0] = addr[0] || prev[0];
     addr[1] = addr[1] || prev[1];
     var minfo = toMovementKey(prev, addr);
-    if (!minfo)
-        return { act: Promise.reject("reject move from " + JSON.stringify(prev) + " to " + JSON.stringify(addr)) };
+    if (!minfo) return { act: Promise.reject(
+            "reject move from " + JSON.stringify(prev) + " to " + JSON.stringify(addr)
+            )
+        };
     var setPrevFn = function(){ ctx.prev = addr; };
     if (minfo.gap <= 3)
         return { act: pclick(minfo.key, addr).then(setPrevFn), idx: tail };
@@ -483,24 +485,20 @@ function pmove(cmd, idx) {
     var pro = ctx.ptool.track(prev, addr, minfo.key)
         .then(function(){ return pclick(minfo.key, addr).then(setPrevFn); });
     return { act: pro, idx: tail };
-}
+    }
 
 function pickCoor(cmd, idx) {
     var head, tail, len;
     head = tail = idx;
     len = cmd.length;
     while (tail < len) {
-        var c = cmd.charAt(tail);
-        if (c == ')')
-            break;
+        if (cmd.charAt(tail) == ')') break;
         tail++;
-    }
+        }
     tail++;
-    if (tail > len)
-        return;
+    if (tail > len) return;
     var addr = toAddr(cmd.substring(head,tail));
-    if (!addr.length)
-        return;
+    if (!addr.length) return;
     return [addr, tail];
 }
 
@@ -512,9 +510,9 @@ function ppress(cmd, idx) {
         case 'l': key = keys.left(); break;
         case 'r': key = keys.right(); break;
         default: return;
-    }
+        }
     return { act: k2act(key), idx: idx+1 };
-}
+    }
 
 function k2act(key) {
     return new Promise(function(sol, jec){
@@ -522,50 +520,34 @@ function k2act(key) {
         setTimeout(function(){
             d = release(key)();
             setTimeout(sol, d);
-        }, d);
-    });
-}
+            }, d);
+        });
+    }
 
 function toMovementKey(here, there) {
     var k, gap;
     if (here[0] == there[0]) {
         if (here[1] < there[1]) return { key: keys.up(), gap: there[1]-here[1] };
         return { key: keys.down(), gap: here[1]-there[1] };
-    }
+        }
     if (here[1] == there[1]) {
         if (here[0] < there[0]) return { key: keys.right(), gap: there[0]-here[0] };
         return { key: keys.left(), gap: here[0]-there[0] };
+        }
+    return 0;
     }
-    return;
-}
 
 function pclick(key, addr) {
-    return new Promise(function(resolve, reject){
-        var d, t, p;
-        var tries = 0;
-        var posCheck = function(){
-            if (!ctx.ptool) return reject("no ptool");
+    return new Promise(function(sol, jec){
+        function repeat() {
             var c = ctx.ptool.now();
-            verbose && console.log("__ position check", addr, c);
-            if (c[0] == addr[0] && c[1] == addr[1]) return resolve();
-            if (tries++ > 9) return reject("____ retry exhausted!");
-            t = 0;
-            loop();
-        }
-        var loop = function(){
-            if (t) {
-                release(key)();
-                return p.then(posCheck, reject);
+            if (c[0] == addr[0] && c[1] == addr[1]) return sol();
+            ctx.ptool.once().then(repeat, jec);
+            k2act(key).catch(jec);
             }
-            if (!ctx.ptool) return reject("no ptool");
-            p = ctx.ptool.once();
-            t = 1;
-            var d = press(key)();
-            setTimeout(loop, 0.5*d);
-        }
-        posCheck();
-    });
-}
+        repeat();
+        });
+    }
 
 function kkpress(cmd, idx){
     var i = idx+1;
@@ -574,22 +556,23 @@ function kkpress(cmd, idx){
     var keyfn = keys[name];
     if (!keyfn) return;
     return { act: k2act(keyfn()), idx: i+1 };
-}
+    }
 
 function mapSwitch(cmd, idx) {
-    var sub;
+    var sub = 0;
     var pro = new Promise(function(sol, jec){
         verbose && console.log("__ install map switch hook");
         ctx.ptool.once().then(function(){
             if (!sub) return;
             ctx.prev = ctx.ptool.now();
             sol();
-        }, jec);
+            }, jec);
         sub = ppress(cmd, idx+1);
-    });
-    if (!sub) return;
+        if (sub) sub.act.catch(jec);
+        });
+    if (!sub) return 0;
     return { act: pro, idx: sub.idx };
-}
+    }
 
 function pwait(cmd, idx) {
     var c = readDDigit(cmd, idx);
@@ -597,7 +580,7 @@ function pwait(cmd, idx) {
     verbose && console.log("_ busy wait", c);
     var p = new Promise(function(sol,jec){ setTimeout(sol, 1000*c) });
     return { act: p, idx: idx+3 };
-}
+    }
 
 function combatEventTool() {
     var ctx = 0;
@@ -652,63 +635,57 @@ function combatClock(cmd, i) {
     if (cmd.charAt(idx+1) == '.') {
         tolerate = 1;
         idx++;
-    }
+        }
     var pro = new Promise(function(sol, jec){
+        if (!tolerate) {
+            if (ctx.htool.now() < 35) return jec("low hp");
+            if (ctx.itool.now() == 0) return jec("inv full");
+            }
         verbose && console.log("____ install combat hook");
         ctx.ctool.cwait(tolerate).then(function(){
             if (!sub) return;
             var now = ctx.ptool.now();
             if (now.length) ctx.prev = now;
             sol();
-        }, jec);
+            }, jec);
         sub = ppress(cmd, idx+1);
         if (!sub) sub = spress(cmd, idx+1);
         if (sub) sub.act.catch(jec);
-    });
+        });
     if (!sub) {
         verbose && console.log("__ __ no post hook, ignore combat");
         return;
-    }
-    pro = pro.then(function(){
-        if (tolerate) return;
-        if (ctx.htool.now() < 35) return Promise.reject("low hp");
-        if (ctx.itool.now() == 0) return Promise.reject("inv full");
-    });
+        }
     return { act: pro, idx: sub.idx };
-}
+    }
 
 function qLoad(cmd, idx) {
     var c = cmd.charAt(idx+1);
-    if (c < '0' || c > '9')
-        return console.log("[w] qLoad | missing set index!");
-    if (!edoc)
-        return console.log("[w] qLoad | e-doc not ready!");
+    if (c < '0' || c > '9') return console.log("[w] quick load | missing set index!");
     var ftr = edoc.childNodes[0];
-    if (!ftr)
-        return console.log("[w] qLoad | anchor not available!");
+    if (!ftr) return console.log("[w] quick load | anchor 404!");
     if (!ftr.getAttribute("onclick")) {
         var store = [
             [["of water", 7],["large", 28]],
             [["nite clay", 18],["coal", 18]],
             [["large fi", 18]],
-        ];
+            ];
         var ins = store[1*c];
-        if (!ins)
-            return console.log("[w] qLoad | set index >"+c+"< not available!");
+        if (!ins) return console.log("[w] quick load | set index >"+c+"< 404!");
         verbose && console.log("__ trigger keybinds " + JSON.stringify(ins));
         var acts = "var kfn=Keybindings.execute_commands;";
         for (var i = 0; i < ins.length; i++) {
             acts += "kfn(54,'" +ins[i][0]+ "',!0);";
             acts += "kfn(64,'" +ins[i][1]+ "',!0);";
             acts += "kfn(54,'',!0);";
-        }
+            }
         ftr.setAttribute("onclick", acts);
-    }
+        }
     var pro = new Promise(function(sol, jec){
         setTimeout(function(){ ftr.click(); setTimeout(sol, 500); }, 0);
-    });
+        });
     return { act: pro, idx: idx+2 };
-}
+    }
 
 function invEventTool() {
     var ctx = 0;
@@ -761,14 +738,10 @@ function invEventTool() {
     }
 
 function invWatch(cmd, idx, delta) {
-    if (!ctx.itool) return;
     var val = readDDigit(cmd, idx);
-    if (val < 0) {
-        verbose && console.log("___ inv: 2 digits suffix required");
-        return;
-    }
+    if (val < 0) return console.log("[w] inv: 2 digits suffix required");
     return { act: ctx.itool.until(val, delta), idx: idx+3 };
-}
+    }
 
 function readDDigit(cmd, idx) {
     var i = idx + 2;
@@ -868,14 +841,10 @@ function slotEventTool() {
     }
 
 function slotWatch(cmd, idx) {
-    if (!ctx.atool) return;
     var val = readDDigit(cmd, idx);
-    if (val < 0) {
-        verbose && console.log("___ slot: 2 digits suffix required");
-        return;
-    }
+    if (val < 0) return console.log("[w] slot: 2 digits suffix required");
     return { act: ctx.atool.onSlot(val), idx: idx+3 };
-}
+    }
 
 function iprepare(cmd, idx) {
     var pre = ctx.ptool.once().catch(function(err){
@@ -955,20 +924,17 @@ function step(cmd, idx) {
 }
 
 function invClick(cmd, idx) {
-    if (!edoc)
-        return console.log("[w] invClick | e-doc not ready!");
     var ftr = edoc.childNodes[1];
-    if (!ftr)
-        return console.log("[w] invClick | anchor not available!");
+    if (!ftr) return console.log("[w] click inv | anchor 404!");
     if (!ftr.getAttribute("onclick")) {
-        verbose && console.log("__ click inv item");
+        verbose && console.log("__ click inv 4th item");
         ftr.setAttribute("onclick", "left_click_cancel=!1; InvMenu.use(3); left_click_cancel=!0;");
-    }
+        }
     var pro = new Promise(function(sol, jec){
         setTimeout(function(){ ftr.click(); setTimeout(sol, 500); }, 0);
-    });
+        });
     return { act: pro, idx: idx+1 };
-}
+    }
 
 function queueEventTool() {
     var ctx = 0;
@@ -1015,13 +981,12 @@ function queueEventTool() {
     }
 
 function onEmptyQ(cmd, idx) {
-    var p = ctx.qtool.onEmpty()
-        .catch(function(msg){
-            verbose && console.log("__ tolerated, "+msg);
-            return;
-            });
+    var p = ctx.qtool.onEmpty().catch(function(msg){
+        verbose && console.log("__ tolerated, "+msg);
+        return 0;
+        });
     return { act: p, idx: idx+1 };
-}
+    }
 
 function onKeyFn(e) {
     if (e.key == "Control") {
@@ -1065,3 +1030,6 @@ document.addEventListener("keydown", onKeyFn);
     }
 })();
 
+/**
+  add: combat initial timeout
+*/
