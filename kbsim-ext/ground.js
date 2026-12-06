@@ -56,11 +56,11 @@ function _readReps(cmds) {
     return +buf;
 }
 
-function roll() {
+function _roll() {
     if (ctx.fn) {
         var lfn = ctx.fn;
         ctx.fn = 0;
-        return (cid = setTimeout(roll, lfn()));
+        return (cid = setTimeout(_roll, lfn()));
     }
     if (!ctx.cmds) {
         return verbose && console.log(" .. cancelled!");
@@ -78,7 +78,7 @@ function roll() {
             ctx = {};
         } else {
             ctx.idx = 0;
-            cid = setTimeout(roll, 250);
+            cid = setTimeout(_roll, 250);
             verbose && console.log(" .. round left: ", ctx.round);
         }
         return
@@ -89,12 +89,12 @@ function roll() {
         return
     var out = p.fn();
     if ("number" == (typeof out)) {
-        cid = setTimeout(roll, out);
+        cid = setTimeout(_roll, out);
         if (out < 200)
             cid = 0;
         return
     }
-    out.then(roll);
+    out.then(_roll);
 }
 
 function digest(d, i) {
@@ -246,7 +246,7 @@ function positionEventTool() {
         clearTimeout(ctx.fTi);
         if (ctx.mode == "once") {
             verbose && console.log("__ once");
-            setTimeout(ctx.sol, 200);
+            ctx.sol();
             return ctx = 0;
             }
         verbose && console.log("__ moved to " + JSON.stringify(cAddr));
@@ -264,21 +264,20 @@ function positionEventTool() {
             return setTimeout(fn, d);
             }
         ctx.fTi = setTimeout(function(){
-            if (!ctx) return;
-            if (ctx.rAttempt-- < 0) return setTimeout(unfreeze, freezd);
+            if (ctx.rAttempt-- < 0) return (ctx.fTi = setTimeout(unfreeze, freezd));
             verbose && console.log("____ retrigger!");
+            ctx.holding = 0;
             var d = release(ctx.key)();
-            setTimeout(function(){
-                if (!ctx) return;
+            ctx.fTi = setTimeout(function(){
+                ctx.holding = 1;
                 press(ctx.key)();
                 ctx.fTi = setTimeout(unfreeze, freezd);
                 }, d);
             }, 200);
         });
     var unfreeze = function() {
-        if (!ctx) return;
         ctx.key && release(ctx.key)();
-        ctx.jec("tracker is not response!");
+        ctx.jec("tracker frozen!");
         ctx = 0;
         };
     var itrack = function(here, there, key) {
@@ -302,6 +301,7 @@ function positionEventTool() {
                 t: t,
                 g: g,
                 rAttempt: 3,
+                holding: 1,
                 fTi: setTimeout(unfreeze, freezd)
                 };
             press(key)();
@@ -310,14 +310,16 @@ function positionEventTool() {
     var ionce = function() {
         return new Promise(function(sol, jec){
             ctx = {mode: "once", sol: sol, jec: jec};
-            ctx.oTi = setTimeout(function(){ ctx = 0; jec("once timeouted!"); }, freezd);
+            ctx.oTi = setTimeout(function(){ ctx = 0; jec("once timeout!"); }, freezd);
             });
         }
     var idc = function(){
         obs.disconnect();
         if (!ctx) return;
-        if (ctx.mode == "track") release(ctx.key)();
-        ctx.jec(":- position tool go off!");
+        clearTimeout(ctx.fTi);
+        clearTimeout(ctx.oTi);
+        if (ctx.holding) release(ctx.key)();
+        ctx.jec(":- position cancelled");
         ctx = 0;
         }
     var iListen = function() {
@@ -341,7 +343,7 @@ function toAddr(txt) {
 
 function proll() {
     if (!ctx.pinit) {
-        verbose && console.log("__ init the roll ..");
+        verbose && console.log("__ init the proll ..");
         ctx.pinit = 1;
         var ptl = positionEventTool();
         var ctl = combatEventTool();
@@ -373,7 +375,7 @@ function proll() {
     if (!cmds) return;
     var len = cmds.length;
     var idx = ctx.idx;
-    (idx <= 1) && verbose && console.log("__ roll a="+ctx.round);
+    (idx <= 1) && verbose && console.log("__ proll a="+ctx.round);
     var next;
     while (idx < len) {
         next = detectAct(cmds, idx);
@@ -612,7 +614,7 @@ function combatEventTool() {
                     verbose && console.log("__ fight over");
                     ctx.sol();
                     ctx = 0;
-                    }, 750);
+                    }, 1000);
             else
                 ctx.fTi = setTimeout(function(){
                     ctx.jec("combat timeout!"); ctx = 0;
@@ -633,7 +635,7 @@ function combatEventTool() {
         if (!ctx) return;
         clearTimeout(ctx.tTi);
         clearTimeout(ctx.fTi);
-        ctx.jec(":- combat tool go off!");
+        ctx.jec(":- combat cancelled");
         ctx = 0;
         }
     return {
@@ -725,7 +727,7 @@ function invEventTool() {
         if (!ctx) return;
         clearTimeout(ctx.tid);
         if (!met(ctx.d, ctx.v)) {
-            ctx.tid = setTimeout(function(){ ctx.jec("inv frozen"); }, freezd);
+            ctx.tid = setTimeout(function(){ ctx.jec("inv frozen"); ctx=0; }, freezd);
             return;
             }
         verbose && console.log("___ inv conds hit", v, ctx.v, ctx.d);
@@ -740,14 +742,14 @@ function invEventTool() {
         verbose && console.log("__ load inv watch", val, delta);
         return new Promise(function(sol, jec){
             ctx = {sol: sol, jec: jec, v: val, d: delta};
-            ctx.tid = setTimeout(function(){ jec("inv frozen"); }, freezd);
+            ctx.tid = setTimeout(function(){ ctx=0; jec("inv frozen"); }, freezd);
             });
         }
     var idc = function() {
         obs.disconnect();
         if (!ctx) return;
         clearTimeout(ctx.tid);
-        ctx.jec(":- inv tool go off");
+        ctx.jec(":- inv cancelled");
         ctx = 0;
         }
     return {
@@ -841,8 +843,8 @@ function slotEventTool() {
             var el = document.getElementById("inv_" + idx);
             var cfg = { attributes: true, childList: false, subtree: false };
             obs = new MutationObserver(function (ms, _) {
-                clearTimeout(tid);
                 if (!ctx) return;
+                clearTimeout(tid);
                 setTimeout(ctx.sol, 200);
                 ctx = 0;
                 });
@@ -850,13 +852,13 @@ function slotEventTool() {
             }
         return new Promise(function(sol, jec){
             ctx = {sol: sol, jec: jec};
-            tid = setTimeout(function(){ jec("slot timeout!");}, 180000);
+            tid = setTimeout(function(){ ctx=0; jec("slot timeout!");}, 180000);
             });
         }
     var idc = function() {
         if (obs) obs.disconnect();
         clearTimeout(tid);
-        if (ctx) ctx.jec(":- slot tool go off!");
+        if (ctx) ctx.jec(":- slot cancelled");
         ctx = 0;
         }
     return {
@@ -970,6 +972,7 @@ function invClick(cmd, idx) {
 
 function queueEventTool() {
     var ctx = 0;
+    var freezd = 12000;
     var el = document.getElementById("mods_farming_total");
     var cfg = { attributes: false, childList: true, subtree: false };
     var obs = new MutationObserver(function (ms, _) {
@@ -981,10 +984,9 @@ function queueEventTool() {
             clearTimeout(ctx.fid);
             if (count != 0) {
                 ctx.fid = setTimeout(function(){
-                    if (!ctx) return;
                     ctx.jec("queue frozen!");
                     ctx = 0;
-                    }, 12000);
+                    }, freezd);
                 return;
                 }
             setTimeout(ctx.sol, 500);
@@ -995,13 +997,14 @@ function queueEventTool() {
     var iOnEmpty = function() {
         return new Promise(function(sol, jec){
             ctx = {sol: sol, jec: jec};
-            ctx.fid = setTimeout(function(){ ctx = 0; jec("queue frozen!"); }, 12000);
+            ctx.fid = setTimeout(function(){ ctx=0; jec("queue frozen!"); }, freezd);
             });
         }
     var idc = function(){
         obs.disconnect();
         if (!ctx) return;
         clearTimeout(ctx.fid);
+        ctx.jec(":- queue cancelled");
         ctx = 0;
         }
     return {
@@ -1062,9 +1065,3 @@ document.addEventListener("keydown", onKeyFn);
     }
 })();
 
-/**
-sol/jec declared before send off
-clear timeout on DC?
-reset ctx every jec(
-ctx check before send off
-*/
