@@ -40,6 +40,7 @@ function runControl(payload, num) {
     if (reps <= 0) reps = 1;
     ctx = { cmds: cmds, idx: 0, round: reps };
     verbose && console.log("1 sec ...");
+    pinit();
     return proll();
 }
 
@@ -89,7 +90,7 @@ function positionEventTool() {
         var fn;
         if (cAddr[t] != ctx.to[t])
             fn = function(){ jec("Off track!") };
-        else if (Math.abs(cAddr[g] - ctx.to[g]) <= 3)
+        else if (Math.abs(cAddr[g] - ctx.to[g]) <= 2)
             fn = ctx.sol;
         if (fn) {
             var d = release(ctx.key)();
@@ -122,7 +123,7 @@ function positionEventTool() {
         else if (here[1] == there[1]) {
             t = 1; g = 0;
             }
-        else return Promise.reject("untrackable addr, "+msg);
+        else return fall("untrackable addr, "+msg);
         return new Promise(function(sol, jec){
             verbose && console.log("__ tracking, "+msg);
             ctx = {
@@ -174,41 +175,41 @@ function toAddr(txt) {
         .map(function(e){ return 1*e.trim(); });
     }
 
-function proll() {
-    if (!ctx.pinit) { // fme: to a init fn
-        verbose && console.log("__ init the proll ..");
-        ctx.pinit = 1;
-        var ptl = positionEventTool();
-        var ctl = combatEventTool();
-        var itl = invEventTool();
-        var htl = hpEventTool();
-        var atl = slotEventTool();
-        var qtl = queueEventTool();
-        ctx.teardown = function(err){
-            if (err) console.log("[w] crashed, ", err);
-            else verbose && console.log("__ teardown!");
-            ptl.dc(); ctl.dc(); itl.dc(); htl.dc(); atl.dc(); qtl.dc();
-            ctx = {};
-            }
-        ptl.open(); ctl.open(); itl.open(); htl.open(); qtl.open();
-        ctx.ptool = ptl;
-        ctx.ctool = ctl;
-        ctx.itool = itl;
-        ctx.htool = htl;
-        ctx.atool = atl;
-        ctx.qtool = qtl;
-        if (edoc) {
-            edoc.innerHTML = "";
-            var t;
-            t = document.createElement("button"); edoc.appendChild(t);
-            t = document.createElement("button"); edoc.appendChild(t);
-            }
+function pinit() {
+    verbose && console.log("__ init the p-roll ..");
+    var ptl = positionEventTool();
+    var ctl = combatEventTool();
+    var itl = invEventTool();
+    var htl = hpEventTool();
+    var atl = slotEventTool();
+    var qtl = queueEventTool();
+    ctx.teardown = function(err){
+        if (err) console.log("[w] crashed, ", err);
+        else verbose && console.log("__ teardown!");
+        ptl.dc(); ctl.dc(); itl.dc(); htl.dc(); atl.dc(); qtl.dc();
+        ctx = {};
         }
+    ptl.open(); ctl.open(); itl.open(); htl.open(); qtl.open();
+    ctx.ptool = ptl;
+    ctx.ctool = ctl;
+    ctx.itool = itl;
+    ctx.htool = htl;
+    ctx.atool = atl;
+    ctx.qtool = qtl;
+    if (edoc) {
+        edoc.innerHTML = "";
+        var t;
+        t = document.createElement("button"); edoc.appendChild(t);
+        t = document.createElement("button"); edoc.appendChild(t);
+        }
+    }
+
+function proll() {
     var cmds = ctx.cmds;
     if (!cmds) return;
     var len = cmds.length;
     var idx = ctx.idx;
-    (idx <= 1) && verbose && console.log("__ proll a="+ctx.round);
+    (idx <= 1) && verbose && console.log("__ p-roll a="+ctx.round);
     var next;
     while (idx < len) {
         next = detectAct(cmds, idx);
@@ -240,6 +241,7 @@ function detectAct(cmd, idx) {
         case '@': return slotWatch(cmd, idx);
         case '^': return invClick(cmd, idx);
         case 'q': return onEmptyQ(cmd, idx);
+        case '[': return recoor(cmd, idx, 0);
         }
     return 0;
     }
@@ -254,12 +256,12 @@ function pmove(cmd, idx) {
     addr[0] = addr[0] || prev[0];
     addr[1] = addr[1] || prev[1];
     var minfo = toMovementKey(prev, addr);
-    if (!minfo) return { act: Promise.reject(
+    if (!minfo) return { act: fall(
             "reject move from " + JSON.stringify(prev) + " to " + JSON.stringify(addr)
             )
         };
     var setPrevFn = function(){ ctx.prev = addr; };
-    if (minfo.gap <= 3)
+    if (minfo.gap <= 2)
         return { act: pclick(minfo.key, addr).then(setPrevFn), idx: tail };
     verbose && console.log("__ move gap", minfo.gap);
     var pro = ctx.ptool.track(prev, addr, minfo.key)
@@ -418,11 +420,11 @@ function combatClock(cmd, i) {
         idx++;
         }
     if (!tolerate) {
-        if (ctx.htool.now() < 35) return { act: Promise.reject("low hp") };
-        if (ctx.itool.now() == 0) return { act: Promise.reject("inv full") };
+        if (ctx.htool.now() < 35) return { act: fall("low hp") };
+        if (ctx.itool.now() == 0) return { act: fall("inv full") };
         }
     var pro = new Promise(function(sol, jec){
-        ctx.ctool.cwait(tolerate).then(function(){ // fme: handle tolerate here?
+        ctx.ctool.cwait(tolerate).then(function(){
             ctx.prev = ctx.ptool.now();
             sol();
             }, jec);
@@ -437,9 +439,9 @@ function combatClock(cmd, i) {
 
 function qLoad(cmd, idx) {
     var c = cmd.charAt(idx+1);
-    if (c < '0' || c > '9') return { act: Promise.reject("QuickLoad: missing set index!") };
+    if (c < '0' || c > '9') return { act: fall("QuickLoad: missing set index!") };
     var ftr = edoc.childNodes[0];
-    if (!ftr) return { act: Promise.reject("QuickLoad: anchor 404!") };
+    if (!ftr) return { act: fall("QuickLoad: anchor 404!") };
     if (!ftr.getAttribute("onclick")) {
         var store = [
             [["of water", 7],["large", 28]],
@@ -447,7 +449,7 @@ function qLoad(cmd, idx) {
             [["large fi", 18]],
             ];
         var ins = store[1*c];
-        if (!ins) return { act: Promise.reject("QuickLoad: set index >"+c+"< 404!") };
+        if (!ins) return { act: fall("QuickLoad: set index >"+c+"< 404!") };
         verbose && console.log("__ prepared keybinds " + JSON.stringify(ins));
         var acts = "var kfn=Keybindings.execute_commands;";
         for (var i = 0; i < ins.length; i++) {
@@ -515,7 +517,7 @@ function invEventTool() {
 
 function invWatch(cmd, idx, delta) {
     var val = readDDigit(cmd, idx);
-    if (val < 0) return console.log("[w] inv: 2 digits suffix required");
+    if (val < 0) return { act: fall("inv: 2 digits suffix required") };
     return { act: ctx.itool.until(val, delta), idx: idx+3 };
     }
 
@@ -625,45 +627,27 @@ function slotEventTool() {
 
 function slotWatch(cmd, idx) {
     var val = readDDigit(cmd, idx);
-    // fme: turn warning log into a jec
-    if (val < 0) return console.log("[w] slot: 2 digits suffix required");
+    if (val < 0) return { act: fall("slot: 2 digits suffix required") };
     return { act: ctx.atool.onSlot(val), idx: idx+3 };
     }
 
-function recoor(cmd, idx) { // fme: rewrite needed
+function recoor(cmd, idx, depth) {
+    var x = readDDigit(cmd, idx);
+    if (x < 1) return { act: fall("broken camfire coor (x)") };
+    var y = readDDigit(cmd, idx+3);
+    if (y < 1) return { act: fall("broken camfire coor (y)") };
+    if (cmd.charAt(idx+6) != ']') return { act: fall("camfire no-end") };
     var cur = ctx.ptool.now();
-    if (!cur.length)
-        return { act: Promise.reject("__ current position is unknown!") };
-    var pack = pickCoor(cmd, idx);
-    if (!pack)
-        return { act: Promise.reject("__ checkpoint 404!") };
-    var coor = pack[0];
-    var tail = pack[1];
-    var len = cmd.length;
-    while (true) {
-        if (coor[0] == cur[0] && coor[1] == cur[1]) {
-            verbose && console.log("__ __ match at coor: ", cur);
-            return { act: Promise.resolve(), idx: tail }
-        }
-        verbose && console.log("__ __ __ miss coor, <current> .. <wanted>", cur, coor);
-        var nextIdx = cmd.indexOf('(', tail);
-        if (nextIdx < 0)
-            return { act: Promise.reject("__ end-of-file, checkpoint 404!") }
-        pack = pickCoor(cmd, nextIdx);
-        if (!pack) {
-            tail = nextIdx + 1;
-            if (tail > len)
-                return { act: Promise.reject("__ end-of-file, checkpoint 404!") }
-            continue;
-        }
-        coor = pack[0];
-        tail = pack[1];
+    if (x == cur[0] && y == cur[1]) return { act: Promise.resolve(), idx: idx+7};
+    if (depth > 16) return { act: fall("camfire go too deep") };
+    var next = cmd.indexOf("[", idx+7);
+    if (next < 0) return { act: fall("no camfire for " + JSON.stringify(cur)) };
+    return recoor(cmd, next, depth + 1);
     }
-}
 
 function invClick(cmd, idx) {
     var ftr = edoc.childNodes[1];
-    if (!ftr) return console.log("[w] click inv | anchor 404!");
+    if (!ftr) return { act: fall("click inv | anchor 404!") };
     if (!ftr.getAttribute("onclick")) {
         verbose && console.log("__ click inv 4th item");
         ftr.setAttribute("onclick", "left_click_cancel=!1; InvMenu.use(3); left_click_cancel=!0;");
@@ -726,13 +710,17 @@ function onEmptyQ(cmd, idx) {
     return { act: p, idx: idx+1 };
     }
 
+function fall(msg) {
+    return Promise.reject(msg);
+    }
+
 // -- binding start here
 function onKeyFn(e) {
     if (e.key == "Control") {
         verbose && console.log("__ cancelling ...");
         clearTimeout(cid);
         ctx.cmds = 0;
-        ctx.pinit && ctx.teardown();
+        ctx.teardown && ctx.teardown();
         }
     if (e.shiftKey && (e.key == "\\" || e.key == "|")) {
         verbose && console.log("__ ready");
