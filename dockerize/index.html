@@ -1,0 +1,11 @@
+<!doctype html>
+<html>
+    <body>
+        <script>
+        fetch("/api/v1/hello")
+            .then(rs => rs.text())
+            .then(body => console.log(body))
+            .catch(e => console.warn(e));
+        </script>
+    </body>
+</html>
